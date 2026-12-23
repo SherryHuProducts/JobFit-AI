@@ -1,0 +1,36 @@
+name: JobFit fictional application checks
+on:
+  pull_request:
+    paths: ['application/**']
+  push:
+    branches: [feature/jobfit-application-assistant]
+    paths: ['application/**', '.github/workflows/jobfit-application.yml']
+permissions:
+  contents: read
+jobs:
+  fixtures:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: sudo apt-get update && sudo apt-get install -y poppler-utils
+      - run: npm install --ignore-scripts --omit=dev --no-audit --no-fund
+      - run: npx --no-install playwright install chromium
+      - run: for file in application/extension/*js; do node --check "$file"; done
+      - run: node --test application/*.test.mjs
+      - run: |
+          node application/examples.mjs
+          for sample in fictional-output/*.pdf; do
+            pdftoppm -png -r 100 "$sample" "${sample%.pdf}"
+          done
+          (cd application/extension && zip ../../fictional-output/jobfit-disabled.zip *.js *.mjs *.html manifest.json)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jobfit-fictional-review
+          path: fictional-output/
+          retention-days: 14
