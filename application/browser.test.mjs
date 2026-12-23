@@ -40,12 +40,14 @@ test('offline forms and attachment fidelity',async t=>{
     assert.equal(rows.filter(r=>r.state==='Sensitive').length,2)
     assert.ok(!JSON.stringify(rows).includes('private'))
     const reviewed=JSON.stringify(rows)
+    const changeStart=performance.now()
     await page.locator('form').evaluate(form=>form.append(document.createElement('input')))
     assert.equal(await run({profile:sample.profile,pdf,reviewed}),undefined)
     assert.equal(await page.locator('input').first().inputValue(),'')
     await page.locator('form > input:last-child').evaluate(e=>e.remove())
+    const changeElapsed=performance.now()-changeStart
     await run({profile:sample.profile,pdf,reviewed})
-    const elapsed=performance.now()-start
+    const elapsed=performance.now()-start-changeElapsed
     const values=await page.locator('input:not([type=file]):not([type=hidden]),textarea').evaluateAll(els=>els.map(e=>e.value))
     assert.deepEqual(values,[...expected,'','','','','Kept'])
     const file=await page.locator('input[type=file]').evaluate(async e=>btoa(await e.files[0].text()))

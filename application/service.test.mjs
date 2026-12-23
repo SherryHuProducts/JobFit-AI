@@ -88,3 +88,34 @@ test('reasoning is restricted to evidence and narrow review suggestions',async t
   assert.ok(answer.endsWith(sample.roles[0].bullets[0]))
   assert.ok(!answer.includes('500%'))
 })
+
+test('compare abstention and stub-assisted review on the same labels',async t=>{
+  const origin='chrome-extension://'+'c'.repeat(32)
+  const cases=[['Given name','first'],['Family name','last'],['Contact number','phone'],['Disability',null],['Other',null]]
+  for(const reasoning of [false,true]){
+    let calls=0, suggestions=0
+    const adapter={
+      authorizedSnapshot:async()=>sample,
+      tenantPdf:async()=>({bytes:Buffer.from('%PDF-fixture'),pages:1}),
+      reason:async input=>{
+        if(input.jd) return [1]
+        calls++
+        return {'Given name':'first','Family name':'last','Contact number':'phone'}[input.label]
+      }
+    }
+    const app=applicationService(adapter,{enabled:true,origin,reasoning})
+    t.after(()=>app.close())
+    const req=(op,token,label)=>app.handle(new Request('https://example.org/api/jobfit/application/'+op,
+      {method:'POST',headers:{origin,authorization:'Bearer '+token,'x-job-key':sample.key,'x-label':label}}))
+    const {access}=await (await req('exchange',await app.issue(sample,sample.key),'')).json()
+    for(const [label,key] of cases){
+      const response=await req('suggest',access,label)
+      if(reasoning && key){
+        assert.deepEqual(await response.json(),{field:key})
+        suggestions++
+      } else assert.equal(response.status,403)
+    }
+    assert.equal(calls,reasoning?3:0)
+    t.diagnostic(JSON.stringify({mode:reasoning?'stub-assisted':'deterministic',suggestions,abstained:cases.length-suggestions,automaticWrites:0}))
+  }
+})

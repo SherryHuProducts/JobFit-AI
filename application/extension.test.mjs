@@ -30,7 +30,7 @@ test('unpacked extension with an intercepted fictional job, real PDF and isolate
   const code=await app.issue(sample,sample.key)
   const job='https://job-boards.greenhouse.io/demo/jobs/42'
   const sent=[]
-  await ctx.route('**/*',async route=>{
+  await ctx.route(/^https?:/,async route=>{
     const req=route.request()
     if(req.url()===job) return route.fulfill({contentType:'text/html',body:
       '<form><label>First Name<input id="first_name"></label><label>Resume<input type="file"></label><label>Gender<input id="gender"></label></form>'})
@@ -45,7 +45,7 @@ test('unpacked extension with an intercepted fictional job, real PDF and isolate
   const panel=await ctx.newPage()
   panel.setDefaultTimeout(5000)
   panel.on('pageerror',error=>t.diagnostic(error.message))
-  panel.on('requestfailed',req=>t.diagnostic(req.failure().errorText))
+  panel.on('requestfailed',req=>t.diagnostic(new URL(req.url()).protocol+' '+req.failure().errorText))
   await panel.goto(origin+'/panel.html')
   await ats.bringToFront()
   // Load after activating ATS so the tab switch cannot clear the code.
@@ -55,6 +55,7 @@ test('unpacked extension with an intercepted fictional job, real PDF and isolate
     await chrome.tabs.update(jobTab.id,{active:true})
   },job)
   await panel.waitForFunction(async url=>(await chrome.tabs.query({currentWindow:true,active:true}))[0]?.url===url,job)
+  assert.equal(await panel.evaluate(()=>typeof document.querySelector('#connect').onclick),'function')
   await panel.locator('#code').fill(code)
   await panel.evaluate(()=>document.querySelector('#connect').click())
   await panel.waitForFunction(()=>!document.querySelector('#connect').disabled)
