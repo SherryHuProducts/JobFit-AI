@@ -15,7 +15,7 @@ export function inspect(expectedUrl, provider, fill = null) {
   const results = []
   const seen = new Map()
   for (const el of document.querySelectorAll('input,textarea,select')) {
-    if (['hidden','button','submit','reset','image'].includes(el.type) || el.disabled || el.readOnly ||
+    if (el.matches(':disabled') || ['hidden','button','submit','reset','image'].includes(el.type) || el.disabled || el.readOnly ||
         el.closest('[hidden],[inert],[aria-hidden=true]') || !el.checkVisibility({opacityProperty:true,visibilityProperty:true})) continue
     const texts = [...Array.from(el.labels || [],l=>l.innerText),el.getAttribute('aria-label')]
       .filter(Boolean).map(t=>t.trim().replace(/\s*\*$/,'').trim().slice(0,160))
@@ -24,7 +24,7 @@ export function inspect(expectedUrl, provider, fill = null) {
     const context = [el.name,el.id,...texts,el.closest('fieldset')?.querySelector('legend')?.innerText].join(' ')
     const key = labels.get(label.toLowerCase())
     const hints = [el.id,el.name].filter(n=>Object.hasOwn(names,n)).map(n=>names[n])
-    const valid = key && texts.every(t=>labels.get(t.toLowerCase())===key) &&
+    const valid = key && !/reference|referral|previous|manager|emergency|supervisor|recruiter|relative|parent|spouse|preferred|confirm|alternate/i.test(context) && texts.every(t=>labels.get(t.toLowerCase())===key) &&
       hints.every(h=>h===key) && !el.hasAttribute('aria-labelledby') &&
       (key==='resume' ? el.type==='file' && !el.multiple :
        el.tagName==='INPUT' && ['text',...({phone:['tel'],email:['email'],linkedin:['url']}[key]||[])].includes(el.type))
@@ -40,6 +40,7 @@ export function inspect(expectedUrl, provider, fill = null) {
     }
   }
   if (fill) {
+    if (fill.reviewed && JSON.stringify(results)!==fill.reviewed) return
     for (const [key,{el,row}] of seen) {
       if (row.state!=='Ready' || !el.isConnected || el.value || location.href!==expectedUrl) continue
       try {

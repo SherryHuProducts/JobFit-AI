@@ -38,7 +38,7 @@ function action(el,fn) {
     $('#status').textContent='Working…'
     try {await fn(); if ($('#status').textContent==='Working…') $('#status').textContent=''}
     catch {$('#status').textContent='Unavailable. Check the page, permissions and code. Only verified receipts can confirm submission.'}
-    finally {el.disabled=false}
+    finally {el.disabled=el.id==='fill' && !bound?.reviewed}
   }
 }
 async function scan(fill=null) {
@@ -47,16 +47,17 @@ async function scan(fill=null) {
   if (!session || session!==bound) throw Error()
   const [result]=await chrome.scripting.executeScript({
     target:{tabId:tab.id,...(session.documentId?{documentIds:[session.documentId]}:{})},
-    func:inspect,args:[tab.url,tab.provider,fill]})
+    func:inspect,args:[tab.url,tab.provider,fill ? {...fill,reviewed:session.reviewed} : null]})
   if (bound!==session || !result.result) throw Error()
   session.documentId=result.documentId
+  session.reviewed=fill ? null : JSON.stringify(result.result)
   $('ul').replaceChildren()
-  $('#fill').disabled=!result.result.some(r=>r.state==='Ready')
+  $('#fill').disabled=!!fill || !result.result.some(r=>r.state==='Ready')
   for (const {label,state} of result.result) {
     const li=document.createElement('li')
     li.textContent=label+' — '+state
     if (['Review','Sensitive'].includes(state)) li.className='review'
-    if (state==='Review' && ['Given name','Family name','Contact number'].includes(label)) {
+    if (session.reasoning && state==='Review' && ['Given name','Family name','Contact number'].includes(label)) {
       const b=document.createElement('button')
       b.textContent='Ask AI about this label'
       action(b,async()=>{const {field}=await request('suggest',{'X-Label':label}); li.textContent=label+' — possible '+field+' (review manually)'})
@@ -69,6 +70,7 @@ async function scan(fill=null) {
 action($('#connect'),async()=>{
   const code=$('#code').value.trim()
   $('#code').value=''
+  reset()
   const session=bound=await active()
   const reply=await request('exchange',{},code)
   if(session!==bound) throw Error()
@@ -77,6 +79,7 @@ action($('#connect'),async()=>{
   const data=await request('view')
   if(data.key!==session.key || bound!==session) throw Error()
   session.hash=data.pdfHash
+  session.reasoning=data.reasoning
   $('#job').textContent=data.key
   $('#fit').textContent='Fit score · '+data.fit
   $('#gap').textContent='Gap · '+data.gap
@@ -107,6 +110,7 @@ for (const op of ['preview','download']) action($('#'+op),async()=>{
 action($('#scan'),()=>scan())
 action($('#fill'),async()=>{
   const session=bound
+  if (!session?.reviewed) throw Error()
   const {profile}=await request('view')
   let encoded=null
   if ($('#attach').checked) {

@@ -14,7 +14,7 @@ test('PDF extraction, evidence ranking and claim guards',async()=>{
   assert.equal(pages,1)
   assert.ok(bytes.length>1000)
   const longer=structuredClone(sample)
-  longer.roles=Array.from({length:7},(_,i)=>({...sample.roles[0],bullets:sample.roles[0].bullets.map(b=>'Project '+i+' - '+b)}))
+  longer.roles=Array.from({length:10},(_,i)=>({...sample.roles[0],bullets:sample.roles[0].bullets.map(b=>'Project '+i+' - '+b)}))
   assert.equal((await renderVerified(tmpdir(),await tailor(longer))).pages,2)
 })
 
@@ -59,4 +59,32 @@ test('scoped exchange, revision checks, private download and receipt idempotency
   t.mock.timers.enable({apis:['Date'],now:Date.now()})
   t.mock.timers.tick(61000)
   assert.equal((await req('exchange',stale)).status,403)
+})
+
+test('reasoning is restricted to evidence and narrow review suggestions',async t=>{
+  const origin='chrome-extension://'+'b'.repeat(32)
+  let suggested='first'
+  const adapter={
+    authorizedSnapshot:async()=>sample,
+    tenantPdf:async()=>({bytes:Buffer.from('%PDF-fixture'),pages:1}),
+    reason:async input=>{
+      assert.deepEqual(input.tools,[])
+      if(input.jd) return [1,0]
+      if(input.question) return 1
+      return suggested
+    }
+  }
+  const app=applicationService(adapter,{enabled:true,origin,reasoning:true})
+  t.after(()=>app.close())
+  const req=(op,token,headers={})=>app.handle(new Request('https://example.org/api/jobfit/application/'+op,
+    {method:'POST',headers:{origin,authorization:'Bearer '+token,'x-job-key':sample.key,...headers}}))
+  const {access}=await (await req('exchange',await app.issue(sample,sample.key))).json()
+  const suggest=label=>req('suggest',access,{'X-Label':label})
+  assert.deepEqual(await (await suggest('Given name')).json(),{field:'first'})
+  assert.equal((await suggest('Gender')).status,403)
+  suggested='invented'
+  assert.equal((await suggest('Given name')).status,403)
+  const {answer}=await (await req('draft',access,{'X-Question':'A professional achievement'})).json()
+  assert.ok(answer.endsWith(sample.roles[0].bullets[0]))
+  assert.ok(!answer.includes('500%'))
 })

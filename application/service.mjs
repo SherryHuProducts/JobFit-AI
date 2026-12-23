@@ -33,7 +33,8 @@ export function applicationService(adapter, flags = {}) {
     const g = {principal:{tenantId:principal.tenantId,userId:principal.userId},key}
     const s = await current(g)
     g.binding = bind(s)
-    const draft = await tailor(s,flags.reasoning ? adapter.reason : undefined)
+    if (flags.reasoning) check(typeof adapter.reason==='function')
+    const draft = await tailor(s,flags.reasoning ? input=>adapter.reason(input) : undefined)
     const {bytes,pages} = await adapter.tenantPdf(g.principal,g.binding,draft,renderVerified)
     check(Buffer.isBuffer(bytes) && bytes.length<5000000 && bytes.subarray(0,5).toString()==='%PDF-')
     await current(g)
@@ -59,13 +60,14 @@ export function applicationService(adapter, flags = {}) {
       if (op==='exchange' || op==='logout') grants.delete(id)
       if (op==='logout') return json({ok:true})
       const s = await current(g)
+      check(Number.isFinite(s.fit) && typeof s.gap==='string' && typeof s.recommendation==='string')
       check(g.until>Date.now() && (op==='exchange'||grants.has(id)))
       if (op==='exchange') {
         const access = token()
         grants.set(digest(access),{...g,scope:'review',until:Date.now()+600000})
         return json({access})
       }
-      if (op==='view') return json({key:s.key,fit:s.fit,gap:s.gap,recommendation:s.recommendation,
+      if (op==='view') return json({key:s.key,fit:s.fit,gap:s.gap,recommendation:s.recommendation,reasoning:!!flags.reasoning,
         profile:Object.fromEntries(profileKeys.filter(k=>typeof s.profile[k]==='string').map(k=>[k,s.profile[k]])),
         pdfHash:g.pdfHash,pages:g.pages,prompts})
       if (op==='preview'||op==='download') {
