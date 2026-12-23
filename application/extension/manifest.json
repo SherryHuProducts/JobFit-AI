@@ -1,0 +1,23 @@
+{
+  "manifest_version": 3,
+  "name": "JobFit · Application review",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "permissions": [
+    "sidePanel",
+    "activeTab",
+    "scripting"
+  ],
+  "host_permissions": [
+    "https://jobfit.invalid/*"
+  ],
+  "action": {
+    "default_title": "Review with JobFit"
+  },
+  "background": {
+    "service_worker": "worker.js"
+  },
+  "side_panel": {
+    "default_path": "panel.html"
+  }
+}
