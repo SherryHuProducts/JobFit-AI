@@ -1,5 +1,7 @@
 name: JobFit fictional application checks
 on:
+  pull_request:
+    paths: ['application/**']
   push:
     branches: [feature/jobfit-application-assistant]
     paths: ['application/**', '.github/workflows/jobfit-application.yml']
@@ -19,4 +21,5 @@ jobs:
       - run: sudo apt-get update && sudo apt-get install -y poppler-utils
       - run: npm install --ignore-scripts --omit=dev --no-audit --no-fund
       - run: npx --no-install playwright install chromium
+      - run: for file in application/extension/*js; do node --check "$file"; done
       - run: node --test application/*.test.mjs
